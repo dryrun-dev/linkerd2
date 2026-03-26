@@ -242,9 +242,10 @@ func TestLocalNamespaceCreatedAfterServiceExport(t *testing.T) {
 		log:                     logging.WithFields(logging.Fields{"cluster": clusterName}),
 		eventsQueue:             q,
 		requeueLimit:            0,
-		gatewayAlive:            true,
+		// gatewayAlive set below
 		headlessServicesEnabled: true,
 	}
+	watcher.gatewayAlive.Store(true)
 
 	q.Add(&RemoteServiceCreated{
 		service: remoteService("service-one", "ns1", "111", map[string]string{
@@ -328,9 +329,10 @@ func TestServiceCreatedGatewayAlive(t *testing.T) {
 		log:             logging.WithFields(logging.Fields{"cluster": clusterName}),
 		eventsQueue:     events,
 		requeueLimit:    0,
-		gatewayAlive:    true,
+		// gatewayAlive set below
 	}
 
+	watcher.gatewayAlive.Store(true)
 	events.Add(&RemoteServiceCreated{
 		service: remoteService("svc", "ns", "1", map[string]string{
 			consts.DefaultExportedServiceSelector: "true",
@@ -370,7 +372,7 @@ func TestServiceCreatedGatewayAlive(t *testing.T) {
 
 	// The gateway is now down which triggers repairing Endpoints on the local
 	// cluster.
-	watcher.gatewayAlive = false
+	watcher.gatewayAlive.Store(false)
 	events.Add(&RepairEndpoints{})
 	for events.Len() > 0 {
 		watcher.processNextEvent(context.Background())
@@ -475,9 +477,10 @@ func TestServiceCreatedGatewayDown(t *testing.T) {
 		log:             logging.WithFields(logging.Fields{"cluster": clusterName}),
 		eventsQueue:     events,
 		requeueLimit:    0,
-		gatewayAlive:    false,
+		// gatewayAlive set below
 	}
 
+	watcher.gatewayAlive.Store(false)
 	events.Add(&RemoteServiceCreated{
 		service: remoteService("svc", "ns", "1", map[string]string{
 			consts.DefaultExportedServiceSelector: "true",
@@ -517,7 +520,7 @@ func TestServiceCreatedGatewayDown(t *testing.T) {
 
 	// The gateway is now alive which triggers repairing Endpoints on the
 	// local cluster.
-	watcher.gatewayAlive = true
+	watcher.gatewayAlive.Store(true)
 	events.Add(&RepairEndpoints{})
 	for events.Len() > 0 {
 		watcher.processNextEvent(context.Background())

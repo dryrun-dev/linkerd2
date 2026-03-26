@@ -62,9 +62,9 @@ func (te *testEnvironment) runEnvironment(watcherQueue workqueue.RateLimitingInt
 		log:                     logging.WithFields(logging.Fields{"cluster": clusterName}),
 		eventsQueue:             watcherQueue,
 		requeueLimit:            0,
-		gatewayAlive:            true,
 		headlessServicesEnabled: true,
 	}
+	watcher.gatewayAlive.Store(true)
 
 	for _, ev := range te.events {
 		watcherQueue.Add(ev)

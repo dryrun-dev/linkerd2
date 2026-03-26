@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/linkerd/linkerd2/controller/k8s"
@@ -49,7 +50,7 @@ type (
 		eventsQueue             workqueue.RateLimitingInterface
 		requeueLimit            int
 		repairPeriod            time.Duration
-		gatewayAlive            bool
+		gatewayAlive            atomic.Bool
 		liveness                chan bool
 		headlessServicesEnabled bool
 	}
@@ -179,7 +180,7 @@ func NewRemoteClusterServiceWatcher(
 	})
 
 	stopper := make(chan struct{})
-	return &RemoteClusterServiceWatcher{
+	watcher := &RemoteClusterServiceWatcher{
 		serviceMirrorNamespace: serviceMirrorNamespace,
 		link:                   link,
 		remoteAPIClient:        remoteAPI,
@@ -195,9 +196,10 @@ func NewRemoteClusterServiceWatcher(
 		repairPeriod:            repairPeriod,
 		liveness:                liveness,
 		headlessServicesEnabled: enableHeadlessSvc,
-		// always instantiate the gatewayAlive=true to prevent unexpected service fail fast
-		gatewayAlive: true,
-	}, nil
+	}
+	// always instantiate the gatewayAlive=true to prevent unexpected service fail fast
+	watcher.gatewayAlive.Store(true)
+	return watcher, nil
 }
 
 func (rcsw *RemoteClusterServiceWatcher) mirroredResourceName(remoteName string) string {
@@ -869,8 +871,8 @@ func (rcsw *RemoteClusterServiceWatcher) Start(ctx context.Context) error {
 				ev := RepairEndpoints{}
 				rcsw.eventsQueue.Add(&ev)
 			case alive := <-rcsw.liveness:
-				rcsw.log.Debugf("gateway liveness change from %t to %t", rcsw.gatewayAlive, alive)
-				rcsw.gatewayAlive = alive
+				rcsw.log.Debugf("gateway liveness change from %t to %t", rcsw.gatewayAlive.Load(), alive)
+				rcsw.gatewayAlive.Store(alive)
 				ev := RepairEndpoints{}
 				rcsw.eventsQueue.Add(&ev)
 			case <-rcsw.stopper:
@@ -1128,7 +1130,7 @@ func (rcsw *RemoteClusterServiceWatcher) updateMirrorEndpoints(ctx context.Conte
 }
 
 func (rcsw *RemoteClusterServiceWatcher) updateReadiness(endpoints *corev1.Endpoints) {
-	if !rcsw.gatewayAlive {
+	if !rcsw.gatewayAlive.Load() {
 		rcsw.log.Warnf("gateway for %s/%s does not have ready addresses; setting addresses to not ready", endpoints.Namespace, endpoints.Name)
 		for i := range endpoints.Subsets {
 			endpoints.Subsets[i].NotReadyAddresses = append(endpoints.Subsets[i].NotReadyAddresses, endpoints.Subsets[i].Addresses...)
